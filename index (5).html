@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f17">
+<meta name="mobile-web-app-capable" content="yes">
+<title>چهره‌یار</title>
+<style>
+:root{--bg:#0b0f17;--panel:#141b28;--line:#232e42;--text:#e8edf6;--muted:#8793a8;--accent:#4f8cff;--ok:#34d399;--warn:#fbbf24;--bad:#f87171}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+body{font-family:Vazirmatn,Tahoma,sans-serif;background:var(--bg);color:var(--text);line-height:1.7;font-size:14px}
+.app{max-width:520px;margin:auto;padding:0 16px calc(90px + env(safe-area-inset-bottom))}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:14px 0}
+h1{font-size:20px}h2{font-size:16px;margin-bottom:12px}
+#status{font-size:12px;color:var(--warn);background:var(--panel);border-radius:99px;padding:4px 12px;text-align:center}
+.view{position:relative;aspect-ratio:3/4;background:#05070b;border-radius:24px;overflow:hidden;direction:ltr}
+video,.view canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.mirror video,.mirror canvas{transform:scaleX(-1)}
+.center{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;direction:rtl}
+.controls{display:flex;gap:8px;margin:12px 0}.controls button{flex:1;padding:11px 4px;white-space:nowrap}
+button,.btn{font:inherit;color:#fff;background:var(--accent);border:0;border-radius:14px;padding:11px 18px;cursor:pointer;text-align:center}
+button.soft,.btn.soft{background:var(--panel);color:var(--text);border:1px solid var(--line)}
+button.danger{background:transparent;color:var(--bad);border:1px solid var(--line)}
+button:disabled{opacity:.4}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:10px}
+.item{display:flex;align-items:center;gap:12px;width:100%;color:inherit;text-align:right;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:10px 12px;margin-bottom:8px}
+.avatar{width:48px;height:48px;border-radius:50%;object-fit:cover;background:var(--line);display:flex;align-items:center;justify-content:center;flex:none;font-size:20px}
+.grow{flex:1;min-width:0}.grow b{display:block}.grow small,.muted{color:var(--muted);font-size:12px}
+.grow small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.empty{text-align:center;color:var(--muted);padding:32px 8px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.stats .card{text-align:center;margin:0;padding:10px 4px}.stats b{display:block;font-size:22px}
+input,textarea{width:100%;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:11px 12px;margin-bottom:8px}
+input[type=range],input[type=checkbox]{width:auto;padding:0;margin:0;accent-color:var(--accent)}
+input[type=range]{width:100%}
+.check{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--panel);border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+nav button{flex:1;background:none;color:var(--muted);padding:4px;font-size:11px}
+nav button span{display:block;font-size:20px}
+nav button.active{color:var(--accent)}
+dialog{margin:auto auto 0;width:100%;max-width:520px;max-height:88vh;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:24px 24px 0 0;padding:20px}
+dialog::backdrop{background:#000a}
+#toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);border-radius:99px;padding:8px 18px;white-space:nowrap;z-index:5}
+</style>
+</head>
+<body>
+<div class="app">
+  <header><h1>چهره‌یار</h1><span id="status">دوربین خاموش است</span></header>
+
+  <section data-tab="camera">
+    <div class="view mirror" id="view">
+      <video id="video" autoplay muted playsinline></video>
+      <canvas id="canvas"></canvas>
+      <div class="center" id="startBox"><button id="start">📷 روشن کردن دوربین</button></div>
+    </div>
+    <div class="controls">
+      <button class="soft" id="flip" disabled>🔄 چرخش</button>
+      <button id="add" disabled>➕ ثبت چهره</button>
+      <button class="soft" id="stop" disabled>⏹ خاموش</button>
+    </div>
+    <div id="found"></div>
+  </section>
+
+  <section data-tab="people" hidden>
+    <input id="search" type="search" placeholder="جستجوی نام یا اطلاعات...">
+    <div id="list"></div>
+  </section>
+
+  <section data-tab="history" hidden>
+    <div class="stats">
+      <div class="card"><b id="sPeople">0</b><span class="muted">افراد</span></div>
+      <div class="card"><b id="sToday">0</b><span class="muted">امروز</span></div>
+      <div class="card"><b id="sAll">0</b><span class="muted">کل</span></div>
+    </div>
+    <div class="controls"><button class="soft" id="csv">خروجی CSV</button><button class="danger" id="clear">پاک کردن</button></div>
+    <div id="history"></div>
+  </section>
+
+  <section data-tab="settings" hidden>
+    <div class="card">
+      <h2>حساسیت تشخیص</h2>
+      <input type="range" id="threshold" min="0.35" max="0.65" step="0.01">
+      <p class="muted">چپ و راست کن: عدد کمتر یعنی سخت‌گیرتر. مقدار فعلی: <span id="thValue"></span></p>
+    </div>
+    <label class="card check">صدا و لرزش هنگام شناسایی<input type="checkbox" id="alert"></label>
+    <div class="card">
+      <h2>پشتیبان‌گیری</h2>
+      <div class="controls"><button class="soft" id="backup">ذخیره فایل</button><label class="btn soft" style="flex:1">بازیابی<input type="file" id="restore" accept=".json" hidden></label></div>
+      <p class="muted">فایل پشتیبان شامل اطلاعات چهره‌هاست؛ آن را برای کسی نفرست.</p>
+    </div>
+    <button class="danger" id="wipe" style="width:100%">حذف همه اطلاعات</button>
+  </section>
+</div>
+
+<nav>
+  <button data-go="camera" class="active"><span>📷</span>دوربین</button>
+  <button data-go="people"><span>👥</span>افراد</button>
+  <button data-go="history"><span>🕘</span>تاریخچه</button>
+  <button data-go="settings"><span>⚙️</span>تنظیمات</button>
+</nav>
+
+<dialog id="sheet">
+  <form id="form">
+    <h2 id="sheetTitle"></h2>
+    <input id="name" placeholder="نام و نام خانوادگی" required>
+    <input id="role" placeholder="نسبت یا سمت (مثلاً دوست، همکار)">
+    <input id="phone" placeholder="شماره تماس" inputmode="tel">
+    <textarea id="info" rows="3" placeholder="توضیحات"></textarea>
+    <label class="check" id="consentRow">این فرد با ثبت چهره‌اش موافق است<input type="checkbox" id="consent" required></label>
+    <div class="controls"><button id="submit">ذخیره</button><button type="button" class="soft" id="cancel">انصراف</button></div>
+    <button type="button" class="danger" id="remove" style="width:100%">حذف این فرد</button>
+  </form>
+</dialog>
+<div id="toast" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js"></script>
+<script>
+const MODELS = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model/';
+const SAMPLES = 10;
+const $ = id => document.getElementById(id);
+const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
+const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast('حافظه مرورگر پر یا مسدود است'); } };
+
+let people = read('people', []), log = read('history', []);
+let settings = Object.assign({ threshold: 0.5, alert: true }, read('settings', {}));
+let stream = null, facing = 'user', ready = false, session = 0;
+let enrolling = null, editing = null, audio = null, shown = '';
+const lastSeen = new Map();
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function say(t) { $('status').textContent = t; }
+let toastTimer;
+function toast(t) {
+  $('toast').textContent = t; $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('toast').hidden = true, 2500);
+}
+const fmt = t => new Date(t).toLocaleString('fa-IR', { dateStyle: 'medium', timeStyle: 'short' });
+const empty = t => el('div', 'empty', t);
+
+function avatar(photo) {
+  if (typeof photo === 'string' && photo.startsWith('data:image/')) {
+    const i = el('img', 'avatar'); i.src = photo; i.alt = ''; return i;
+  }
+  return el('div', 'avatar', '👤');
+}
+function item(photo, title, sub, onclick) {
+  const b = el(onclick ? 'button' : 'div', 'item');
+  const g = el('div', 'grow');
+  g.append(el('b', '', title), el('small', '', sub));
+  b.append(avatar(photo), g);
+  if (onclick) b.onclick = onclick;
+  return b;
+}
+const details = p => [p.role, p.phone, p.info].filter(Boolean).join(' • ');
+
+function render() {
+  const q = $('search').value.trim();
+  const list = people.filter(p => (p.name + ' ' + details(p)).includes(q));
+  $('list').replaceChildren(...(list.length
+    ? list.map(p => item(p.photo, p.name, details(p) || 'بدون توضیحات', () => openSheet(p)))
+    : [empty(people.length ? 'نتیجه‌ای پیدا نشد' : 'هنوز کسی ثبت نشده است')]));
+  $('history').replaceChildren(...(log.length
+    ? log.slice(0, 100).map(h => item((people.find(p => p.name === h.name) || {}).photo, h.name, fmt(h.time)))
+    : [empty('تاریخچه خالی است')]));
+  const today = new Date().toDateString();
+  $('sPeople').textContent = people.length.toLocaleString('fa-IR');
+  $('sToday').textContent = log.filter(h => new Date(h.time).toDateString() === today).length.toLocaleString('fa-IR');
+  $('sAll').textContent = log.length.toLocaleString('fa-IR');
+  shown = '';
+}
+
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('[data-go]').forEach(x => x.classList.toggle('active', x === b));
+  document.querySelectorAll('[data-tab]').forEach(s => s.hidden = s.dataset.tab !== b.dataset.go);
+});
+
+function beep() {
+  if (!settings.alert) return;
+  if (navigator.vibrate) navigator.vibrate(120);
+  if (!audio) return;
+  const o = audio.createOscillator(), g = audio.createGain();
+  g.gain.value = 0.08; o.frequency.value = 880;
+  o.connect(g); g.connect(audio.destination);
+  o.start(); o.stop(audio.currentTime + 0.12);
+}
+function record(p) {
+  const now = Date.now(), isNew = now - (lastSeen.get(p.name) || 0) > 60000;
+  lastSeen.set(p.name, now);
+  if (!isNew) return;
+  log.unshift({ name: p.name, time: now });
+  log = log.slice(0, 500);
+  write('history', log); render(); beep();
+  toast('شناسایی شد: ' + p.name);
+}
+function match(descriptor) {
+  let best = null, dist = settings.threshold;
+  for (const p of people)
+    for (const s of p.samples) {
+      const d = faceapi.euclideanDistance(descriptor, s);
+      if (d < dist) { best = p; dist = d; }
+    }
+  return best && { person: best, score: Math.round((1 - dist) * 100) };
+}
+function thumbnail(box) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 96;
+  c.getContext('2d').drawImage($('video'), box.x, box.y, box.width, box.height, 0, 0, 96, 96);
+  return c.toDataURL('image/jpeg', 0.8);
+}
+function showFound(found) {
+  const key = found.map(f => f.person.name).join('|') || '-';
+  if (key === shown) return;
+  shown = key;
+  $('found').replaceChildren(...(found.length
+    ? found.map(f => item(f.person.photo, `${f.person.name} (شباهت ${f.score.toLocaleString('fa-IR')}٪)`,
+        details(f.person) || 'بدون توضیحات', () => openSheet(f.person)))
+    : [empty('کسی شناسایی نشده است')]));
+}
+
+async function loop(id) {
+  if (id !== session) return;
+  const video = $('video'), canvas = $('canvas');
+  try {
+    const results = await faceapi.detectAllFaces(video, new faceapi.TinyFaceDetectorOptions())
+      .withFaceLandmarks().withFaceDescriptors();
+    if (id !== session) return;
+    canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.lineWidth = 4;
+
+    if (enrolling && results.length === 1) {
+      if (!enrolling.photo) enrolling.photo = thumbnail(results[0].detection.box);
+      enrolling.samples.push(Array.from(results[0].descriptor));
+      say(`سرت را کمی بچرخان: ${enrolling.samples.length} از ${SAMPLES}`);
+      if (enrolling.samples.length >= SAMPLES) {
+        people.push(enrolling); enrolling = null;
+        write('people', people); render();
+        $('add').disabled = false;
+        say('آماده است'); toast('ثبت شد ✅');
+      }
+    }
+    const found = [];
+    for (const r of results) {
+      const m = enrolling ? null : match(r.descriptor);
+      if (m) { found.push(m); record(m.person); }
+      const { x, y, width, height } = r.detection.box;
+      ctx.strokeStyle = enrolling ? '#fbbf24' : m ? '#34d399' : '#f87171';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x, y, width, height, 18); else ctx.rect(x, y, width, height);
+      ctx.stroke();
+    }
+    showFound(found);
+  } catch (e) { say('خطا در پردازش تصویر'); }
+  setTimeout(() => loop(id), 250);
+}
+
+function stopCamera() {
+  session++;
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; enrolling = null;
+  $('video').srcObject = null;
+  $('canvas').width = $('canvas').width;
+  $('startBox').hidden = false; $('start').disabled = false;
+  ['flip', 'add', 'stop'].forEach(i => $(i).disabled = true);
+  say('دوربین خاموش است');
+}
+async function startCamera() {
+  stopCamera();
+  const id = session;
+  $('start').disabled = true;
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing } });
+    if (id !== session) { s.getTracks().forEach(t => t.stop()); return; }
+    stream = s;
+    $('video').srcObject = s;
+    await $('video').play();
+  } catch (e) {
+    stopCamera();
+    say({ NotAllowedError: 'اجازه دوربین مسدود است', NotFoundError: 'دوربینی پیدا نشد',
+          NotReadableError: 'دوربین در برنامه دیگری باز است' }[e.name] || 'دسترسی به دوربین ممکن نشد');
+    return;
+  }
+  $('view').classList.toggle('mirror', facing === 'user');
+  $('startBox').hidden = true;
+  $('flip').disabled = $('stop').disabled = false;
+  if (!ready) {
+    say('در حال دانلود مدل‌ها...');
+    try {
+      await Promise.all([faceapi.nets.tinyFaceDetector, faceapi.nets.faceLandmark68Net,
+        faceapi.nets.faceRecognitionNet].map(n => n.loadFromUri(MODELS)));
+      ready = true;
+    } catch (e) { say('دانلود مدل‌ها ناموفق بود؛ اینترنت را بررسی کن'); return; }
+  }
+  if (id !== session) return;
+  say('آماده است');
+  $('add').disabled = false;
+  loop(id);
+}
+$('start').onclick = () => {
+  const A = window.AudioContext || window.webkitAudioContext;
+  if (A && !audio) audio = new A();
+  startCamera();
+};
+$('stop').onclick = () => { stopCamera(); showFound([]); };
+$('flip').onclick = () => { facing = facing === 'user' ? 'environment' : 'user'; startCamera(); };
+
+function openSheet(person) {
+  editing = person || null;
+  $('form').reset();
+  $('sheetTitle').textContent = person ? 'ویرایش اطلاعات' : 'ثبت فرد جدید';
+  if (person) ['name', 'role', 'phone', 'info'].forEach(k => $(k).value = person[k] || '');
+  $('consentRow').hidden = !!person;
+  $('consent').required = !person;
+  $('remove').hidden = !person;
+  $('submit').textContent = person ? 'ذخیره' : 'شروع ثبت چهره';
+  $('sheet').showModal();
+}
+$('add').onclick = () => openSheet();
+$('cancel').onclick = () => $('sheet').close();
+$('form').onsubmit = e => {
+  e.preventDefault();
+  const data = {};
+  ['name', 'role', 'phone', 'info'].forEach(k => data[k] = $(k).value.trim());
+  if (!data.name) return;
+  if (editing) {
+    log.forEach(h => { if (h.name === editing.name) h.name = data.name; });
+    Object.assign(editing, data);
+    write('people', people); write('history', log); render(); toast('ذخیره شد');
+  } else {
+    enrolling = Object.assign(data, { samples: [], photo: '' });
+    $('add').disabled = true;
+    say('تنها جلوی دوربین قرار بگیر');
+  }
+  $('sheet').close();
+};
+$('remove').onclick = () => {
+  if (!confirm('این فرد و تاریخچه‌اش حذف شود؟')) return;
+  log = log.filter(h => h.name !== editing.name);
+  people = people.filter(p => p !== editing);
+  write('people', people); write('history', log); render();
+  $('sheet').close();
+};
+
+function download(name, text, type) {
+  const a = el('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name; a.click();
+}
+$('csv').onclick = () => {
+  const q = v => '"' + String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"';
+  download('history.csv', '﻿نام,زمان\n' + log.map(h => q(h.name) + ',' + q(fmt(h.time))).join('\n'), 'text/csv');
+};
+$('clear').onclick = () => {
+  if (confirm('کل تاریخچه پاک شود؟')) { log = []; lastSeen.clear(); write('history', log); render(); }
+};
+$('backup').onclick = () => download('backup.json', JSON.stringify({ people, history: log }), 'application/json');
+$('restore').onchange = async e => {
+  try {
+    const d = JSON.parse(await e.target.files[0].text());
+    if (!d.people.every(p => typeof p.name === 'string' && Array.isArray(p.samples))) throw 0;
+    if (!confirm('اطلاعات فعلی جایگزین شود؟')) return;
+    people = d.people; log = Array.isArray(d.history) ? d.history : [];
+    write('people', people); write('history', log); render(); toast('بازیابی شد');
+  } catch (err) { toast('فایل معتبر نیست'); }
+  finally { e.target.value = ''; }
+};
+$('wipe').onclick = () => {
+  if (!confirm('همه افراد و تاریخچه حذف شوند؟')) return;
+  people = []; log = []; lastSeen.clear();
+  write('people', people); write('history', log); render(); toast('حذف شد');
+};
+$('threshold').value = settings.threshold;
+$('thValue').textContent = settings.threshold;
+$('alert').checked = settings.alert;
+$('threshold').oninput = e => { settings.threshold = +e.target.value; $('thValue').textContent = e.target.value; write('settings', settings); };
+$('alert').onchange = e => { settings.alert = e.target.checked; write('settings', settings); };
+$('search').oninput = render;
+
+render();
+showFound([]);
+</script>
+</body>
+</html>
